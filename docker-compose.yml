@@ -1,0 +1,24 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: nexus-mongo
+    restart: unless-stopped
+    volumes: [mongo-data:/data/db]
+    ports: ["27017:27017"]
+
+  app:
+    build: .
+    container_name: nexus-app
+    restart: unless-stopped
+    depends_on: [mongo]
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      JWT_SECRET: change-me-to-a-long-random-secret
+      MONGODB_URI: mongodb://mongo:27017/social-network
+    ports: ["4000:4000"]
+    volumes: [uploads:/app/uploads]
+
+volumes:
+  mongo-data:
+  uploads:

@@ -1,0 +1,63 @@
+openapi: 3.0.3
+info: { title: Nexus Social Network API, version: 1.0.0, description: "Full social network API. Auth: Bearer access JWT; refresh via httpOnly cookie on /api/auth/refresh." }
+servers: [{ url: http://localhost:4000/api }]
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    User: { type: object, properties: { id: {type: string}, name: {type: string}, username: {type: string}, bio: {type: string}, avatar: {type: string}, cover: {type: string}, location: {type: string}, website: {type: string}, role: {type: string, enum: [user, admin]}, isPrivate: {type: boolean}, isVerified: {type: boolean}, followersCount: {type: integer}, followingCount: {type: integer}, isFollowing: {type: boolean}, createdAt: {type: string, format: date-time} } }
+    Post: { type: object, properties: { id: {type: string}, authorId: {type: string}, author: { $ref: '#/components/schemas/User' }, content: {type: string}, media: {type: array, items: {type: object, properties: {url: {type: string}, type: {type: string, enum: [image, video]}}}}, hashtags: {type: array, items: {type: string}}, likes: {type: array, items: {type: string}}, likeCount: {type: integer}, commentCount: {type: integer}, shareCount: {type: integer}, likedByMe: {type: boolean}, bookmarkedByMe: {type: boolean}, originalPostId: {type: string, nullable: true}, createdAt: {type: string, format: date-time} } }
+    Error: { type: object, properties: { error: {type: string}, details: {type: array, items: {type: object}} } }
+paths:
+  /health: { get: { summary: Health check, responses: { '200': { description: OK } } } }
+  /auth/register: { post: { summary: Register, requestBody: { content: { 'application/json': { schema: { type: object, required: [name, username, email, password], properties: { name: {type: string}, username: {type: string}, email: {type: string, format: email}, password: {type: string, minLength: 8} } } } } }, responses: { '201': { description: "{accessToken, user} + refresh cookie" }, '409': { description: Email/username taken }, '422': { description: Validation failed } } } }
+  /auth/login: { post: { summary: "Login (email or username)", responses: { '200': { description: "{accessToken, user}" }, '401': { description: Invalid credentials } } } }
+  /auth/refresh: { post: { summary: Rotate refresh token (cookie), responses: { '200': { description: New token pair }, '401': { description: Invalid/expired } } } }
+  /auth/logout: { post: { summary: Logout (revokes refresh token), responses: { '204': { description: Done } } } }
+  /auth/forgot-password: { post: { summary: Request password reset (always 200), responses: { '200': { description: Generic message; dev mode includes resetToken } } } }
+  /auth/reset-password: { post: { summary: Reset password with token, responses: { '200': { description: Updated } } } }
+  /auth/me: { get: { summary: Current user, security: [{ bearerAuth: [] }], responses: { '200': { description: "{user}" } } } }
+  /users: { get: { summary: List/search users (?search=&limit=&skip=), responses: { '200': { description: "{users[]}" } } } }
+  /users/me: { patch: { summary: Update my profile, security: [{ bearerAuth: [] }], responses: { '200': { description: "{user}" } } } }
+  /users/me/avatar: { post: { summary: "Upload avatar (multipart field: avatar)", security: [{ bearerAuth: [] }], responses: { '200': { description: "{user}" } } } }
+  /users/me/cover: { post: { summary: "Upload cover (multipart field: cover)", security: [{ bearerAuth: [] }], responses: { '200': { description: "{user}" } } } }
+  /users/me/bookmarks: { get: { summary: My bookmarked posts, security: [{ bearerAuth: [] }], responses: { '200': { description: "{posts[]}" } } } }
+  /users/suggestions: { get: { summary: Who to follow, security: [{ bearerAuth: [] }], responses: { '200': { description: "{users[]}" } } } }
+  /users/{id}: { get: { summary: "Get user by id or username", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { '200': { description: "{user}" }, '404': { description: Not found } } } }
+  /users/{id}/follow: { post: { summary: Follow, security: [{ bearerAuth: [] }], responses: { '200': { description: "{following:true}" } } }, delete: { summary: Unfollow, security: [{ bearerAuth: [] }], responses: { '200': { description: "{following:false}" } } } }
+  /users/{id}/block: { post: { summary: Block, security: [{ bearerAuth: [] }], responses: { '200': { description: "{blocked:true}" } } }, delete: { summary: Unblock, security: [{ bearerAuth: [] }], responses: { '200': { description: "{blocked:false}" } } } }
+  /users/{id}/followers: { get: { summary: Followers list, responses: { '200': { description: "{users[]}" } } } }
+  /users/{id}/following: { get: { summary: Following list, responses: { '200': { description: "{users[]}" } } } }
+  /users/{id}/posts: { get: { summary: User's posts (empty if private & not following), responses: { '200': { description: "{posts[]}" } } } }
+  /posts: { post: { summary: "Create post (JSON or multipart media[])", security: [{ bearerAuth: [] }], responses: { '201': { description: "{post}" } } } }
+  /posts/feed: { get: { summary: "My feed: me + following, newest first", security: [{ bearerAuth: [] }], responses: { '200': { description: "{posts[]}" } } } }
+  /posts/explore: { get: { summary: Explore (top posts), responses: { '200': { description: "{posts[]}" } } } }
+  /posts/trending: { get: { summary: Trending posts, responses: { '200': { description: "{posts[]}" } } } }
+  /posts/trending/hashtags: { get: { summary: Trending hashtags, responses: { '200': { description: "{hashtags[{tag,count}]}" } } } }
+  /posts/{id}: { get: { summary: Get post, responses: { '200': { description: "{post}" } } }, patch: { summary: Edit own post, security: [{ bearerAuth: [] }], responses: { '200': { description: "{post}" } } }, delete: { summary: Delete own/admin post (cascades comments), security: [{ bearerAuth: [] }], responses: { '204': { description: Done } } } }
+  /posts/{id}/like: { post: { summary: Toggle like, security: [{ bearerAuth: [] }], responses: { '200': { description: "{liked, likeCount}" } } } }
+  /posts/{id}/bookmark: { post: { summary: Toggle bookmark, security: [{ bearerAuth: [] }], responses: { '200': { description: "{bookmarked}" } } } }
+  /posts/{id}/share: { post: { summary: Repost/share, security: [{ bearerAuth: [] }], responses: { '201': { description: "{post} (repost)" } } } }
+  /posts/{id}/comments: { post: { summary: "Comment (optional parentId for reply)", security: [{ bearerAuth: [] }], responses: { '201': { description: "{comment}" } } }, get: { summary: List comments with nested replies, responses: { '200': { description: "{comments[], total}" } } } }
+  /comments/{id}/like: { post: { summary: Toggle comment like, security: [{ bearerAuth: [] }], responses: { '200': { description: "{liked, likeCount}" } } } }
+  /comments/{id}: { delete: { summary: Delete comment (author/post-author/admin), security: [{ bearerAuth: [] }], responses: { '204': { description: Done } } } }
+  /stories: { post: { summary: "Create story (multipart media or mediaUrl), expires 24h", security: [{ bearerAuth: [] }], responses: { '201': { description: "{story}" } } } }
+  /stories/feed: { get: { summary: Active stories from me + following, security: [{ bearerAuth: [] }], responses: { '200': { description: "{stories[]}" } } } }
+  /stories/user/{userId}: { get: { summary: User's active stories, responses: { '200': { description: "{stories[]}" } } } }
+  /stories/{id}/view: { post: { summary: Mark story viewed, security: [{ bearerAuth: [] }], responses: { '200': { description: "{viewed:true}" } } } }
+  /stories/{id}: { delete: { summary: Delete story, security: [{ bearerAuth: [] }], responses: { '204': { description: Done } } } }
+  /notifications: { get: { summary: "My notifications (?unreadOnly=true)", security: [{ bearerAuth: [] }], responses: { '200': { description: "{notifications[], unreadCount}" } } } }
+  /notifications/unread-count: { get: { summary: Unread count, security: [{ bearerAuth: [] }], responses: { '200': { description: "{unreadCount}" } } } }
+  /notifications/read-all: { patch: { summary: Mark all read, security: [{ bearerAuth: [] }], responses: { '200': { description: OK } } } }
+  /notifications/{id}/read: { patch: { summary: Mark one read, security: [{ bearerAuth: [] }], responses: { '200': { description: OK } } } }
+  /notifications/{id}: { delete: { summary: Delete notification, security: [{ bearerAuth: [] }], responses: { '204': { description: Done } } } }
+  /conversations: { post: { summary: Start/find DM {receiverId}, security: [{ bearerAuth: [] }], responses: { '201': { description: "{conversation}" } } }, get: { summary: My conversations with lastMessage+unread, security: [{ bearerAuth: [] }], responses: { '200': { description: "{conversations[]}" } } } }
+  /conversations/{id}/messages: { get: { summary: List messages (chronological), security: [{ bearerAuth: [] }], responses: { '200': { description: "{messages[]}" } } }, post: { summary: Send message, security: [{ bearerAuth: [] }], responses: { '201': { description: "{message}" } } } }
+  /conversations/{id}/read: { patch: { summary: Mark conversation read, security: [{ bearerAuth: [] }], responses: { '200': { description: OK } } } }
+  /messages: { post: { summary: "Direct message shortcut {receiverId, content}", security: [{ bearerAuth: [] }], responses: { '201': { description: "{message, conversation}" } } } }
+  /messages/{id}: { delete: { summary: Delete own message, security: [{ bearerAuth: [] }], responses: { '204': { description: Done } } } }
+  /search: { get: { summary: "Search ?q=&type=all|users|posts|hashtags", responses: { '200': { description: "{users[], posts[], hashtags[]}" } } } }
+  /admin/stats: { get: { summary: Platform stats (admin), security: [{ bearerAuth: [] }], responses: { '200': { description: Counts } } } }
+  /admin/users: { get: { summary: List users (admin), security: [{ bearerAuth: [] }], responses: { '200': { description: "{users[]}" } } } }
+  /admin/users/{id}: { patch: { summary: "Set role/isBlocked/isVerified (admin)", security: [{ bearerAuth: [] }], responses: { '200': { description: "{user}" } } }, delete: { summary: Delete user + content (admin), security: [{ bearerAuth: [] }], responses: { '204': { description: Done } } } }
+  /admin/posts/{id}: { delete: { summary: Delete any post (admin), security: [{ bearerAuth: [] }], responses: { '204': { description: Done } } } }
